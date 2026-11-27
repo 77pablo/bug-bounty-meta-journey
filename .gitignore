@@ -1,0 +1,21 @@
+# Seguridad — nunca commitear datos sensibles
+# Peticiones crudas, exports de Burp, tokens, cookies, credenciales
+*.burp
+*burp*.xml
+*.har
+*cookies*
+*token*
+*fb_dtsg*
+*session*
+*.env
+credenciales*
+secrets*
+
+# Evidencias sin revisar (descomentar si quieres excluir todas las capturas del repo)
+# evidencias/
+
+# Temporales / SO
+Thumbs.db
+desktop.ini
+.DS_Store
+*.tmp
