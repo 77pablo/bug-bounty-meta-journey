@@ -77,3 +77,8 @@ Abrir una **superficie nueva** menos mirada (Business Suite / roles de Páginas 
 ### Lección
 - Leer bien qué significa cada nivel de permiso en la UI: lo que la interfaz **prohíbe** a un rol es
   justo la lista de **objetivos BFLA** a probar contra el servidor.
+
+### Cierre parcial — 2026-11-28
+- Test de quitar admin desde la sesión de Vega: **inconcluso** (error de formato del servidor antes de evaluar permisos).
+- Capturada la mutación oficial de quitar admin (ejecutada por la dueña, verificada en el historial de administración).
+- Siguiente: analizar la petición oficial de conceder acceso antes de cualquier prueba.

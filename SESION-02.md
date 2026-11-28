@@ -143,3 +143,39 @@ borrar tarjetas guardadas · ver/cambiar cuenta de pago · leads form details.
 
 ### Si el navegador de Burp da lata con el login-swap
 Alternativa: proxyficar Brave a través de Burp (instalar cert de Burp + `--proxy-server=127.0.0.1:8080`).
+
+---
+
+## 🔬 CAPTURA LOGRADA (2026-11-28) — mutación de eliminar admin
+
+**Objetivo #2 (eliminar persona / takeover) — petición identificada:**
+- `fb_api_req_friendly_name = ProfilePlusRemoveCoreAppAdminMutation`
+- `doc_id = 24066063156313418`
+- `variables.input`: `additional_profile_id`=<Página>, `admin_id`=<persona a quitar>, `grant_full_control`, `actor_id`=<Página>, `client_mutation_id`.
+
+**IDs (fijos):**
+- Página "PruebaSeguridadpe" = **61596717493751**
+- Pablo Vega (B, limitada) = **61596736301901**
+- Pablo Espinoza (A, dueña real) = **61555823107244**
+
+**Hallazgo de seguridad:** antes de eliminar, Meta exige **re-autenticación** (`ProfilePlusMarkReauthedMutation`, que lleva la contraseña cifrada `#PWD_BROWSER`). ⚠️ Esa petición NUNCA se guarda ni se comparte.
+
+### Prueba BFLA pendiente (el verdadero test)
+Reenviar `ProfilePlusRemoveCoreAppAdminMutation` **desde la sesión de Pablo Vega** (control parcial), con `admin_id`=**61555823107244** (Espinoza, la dueña), para ver si el servidor la obedece.
+- Si la ejecuta → **page takeover**. Si da "permission denied" → el rol se valida (seguro). Si pide re-auth → control de re-autenticación activo (anotar).
+- Cómo: tomar una `graphql` de la sesión de Vega (c_user=61596736301901) en el navegador de Burp → Send to Repeater → cambiar `doc_id`+`variables`+`friendly_name` por los de esta mutación (admin_id=Espinoza), manteniendo cookies/fb_dtsg de Vega → Send.
+
+---
+
+## 📌 CIERRE PARCIAL (2026-11-28)
+
+**Resultado del test de quitar admin desde Pablo Vega: INCONCLUSO.**
+- Meta respondió `noncoercible_variable_value` (código 1675012): rechazó el formato de las variables **antes** de evaluar permisos. No prueba autorización en ningún sentido.
+- No se repitió con variaciones (eso sería fuzzing contra producción).
+
+**Historial de administración (fuente oficial):**
+- 27-nov 22:39 — se dio control parcial a Pablo Vega (por la invitación).
+- 28-nov 01:40 — se eliminó a Pablo Vega de la página **desde la cuenta de Pablo Espinoza, con el botón oficial** (captura legítima de la mutación de quitar admin).
+- 28-nov — Pablo Vega re-agregada con control parcial y acepta la invitación.
+
+**Próxima superficie:** conceder acceso (`grant`). Plan: leer la petición **oficial** de conceder acceso (sin reenviarla), comparar parámetros (`grant_full_control`, `admin_id`, `actor_id`) y solo entonces decidir una prueba. Regla: nada de variaciones contra producción; una sola prueba con respuesta clara.
