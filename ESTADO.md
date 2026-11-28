@@ -63,7 +63,7 @@ Redactar reporte claro (impacto, pasos de reproducción, PoC).
 - [x] Burp Suite instalado y aprendido (intercept, modify, Repeater)
 - [x] **Primer test de IDOR real en Meta** (entre cuentas propias) — investigación completa
 - [ ] Más labs de Access Control (unpredictable IDs, roles, admin)
-- [ ] Nueva superficie en Meta (Business Suite, roles de Páginas, Meta AI)
+- [~] **Nueva superficie: roles de Páginas** — SESIÓN 02 EN CURSO. Montaje hecho (Página "PruebaSeguridadpe", Pablo Vega con control parcial). Toca capturar la mutación de "cambiar acceso" y probar el takeover. **Ver `SESION-02.md` → "PUNTO DE GUARDADO".**
 
 ### Nota sobre cuentas de prueba en Meta
 - La herramienta vieja (facebook.com/whitehat/accounts) está **deprecada**.

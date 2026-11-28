@@ -48,3 +48,32 @@ Hipótesis: ¿puede una cuenta atacante ver una foto privada ("Solo yo") de otra
 
 ### Próximo paso (sesión 02)
 Abrir una **superficie nueva** menos mirada (Business Suite / roles de Páginas / Meta AI / privacidad entre funciones) y mapear sus peticiones en Burp buscando IDs manipulables entre las 2 cuentas propias.
+
+---
+
+## Sesión 02 — 2026-11-27 (montaje para caza de BFLA/takeover en roles de Página)
+**Objetivo:** cazar un BFLA real en la gestión de roles de una Página (clase page-takeover, hasta $50k).
+
+### Lo hecho
+1. **Superficie elegida:** roles/permisos de Página (rica en IDs + lógica de permisos). Plan completo en `SESION-02.md`.
+2. **Investigación:** modelo de permisos actual de Meta + **3 writeups decodificados** como molde:
+   - Profanity filter BFLA ($750), View orders/financial reports IDOR ($500), Add users to roles sin consentimiento.
+   - Catálogo de ~20 análogos en `SESION-02.md`.
+3. **Herramientas locales:** `herramientas/sanear-peticion.py` y `herramientas/decodificar-id.py` (probadas, funcionan).
+4. **Montaje de cuentas:**
+   - Página **"PruebaSeguridadpe"** creada por **Pablo Espinoza** (real = A/admin).
+   - **Pablo Vega** (B) añadida con **control parcial** = todo menos conceder acceso / eliminar personas / eliminar página → esos 3 son los objetivos BFLA.
+   - B en navegador de Burp (capturado), A en Brave.
+
+### Hallazgo de camino
+- En la experiencia nueva de Páginas **no se puede dar "solo Contenido" por acceso de Facebook**: o parcial (casi todo) o total.
+  El límite real de "parcial" son esas 3 acciones → se convirtieron en objetivos de alto valor (takeover).
+
+### Dónde se paró / próximo paso
+- Ver **"PUNTO DE GUARDADO"** al final de `SESION-02.md`: toca hacer el login-swap en el navegador de Burp
+  (entrar como Espinoza), capturar la mutación de "cambiar acceso", y reenviarla como Vega para intentar
+  subirla a sí misma a control total. Nada probado aún — solo montaje.
+
+### Lección
+- Leer bien qué significa cada nivel de permiso en la UI: lo que la interfaz **prohíbe** a un rol es
+  justo la lista de **objetivos BFLA** a probar contra el servidor.
