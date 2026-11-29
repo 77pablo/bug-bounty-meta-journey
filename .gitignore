@@ -11,6 +11,9 @@
 credenciales*
 secrets*
 
+# Capturas de Burp con cookies/tokens — NUNCA subir
+capturas/
+
 # Evidencias sin revisar (descomentar si quieres excluir todas las capturas del repo)
 # evidencias/
 

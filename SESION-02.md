@@ -88,7 +88,8 @@ borrar tarjetas guardadas · ver/cambiar cuenta de pago · leads form details.
 ## 📋 Registro de pruebas
 | # | Acción probada | Endpoint (doc_id / nombre) | ID cambiado | Sesión usada | Resultado | ¿Bug? |
 |---|----------------|----------------------------|-------------|--------------|-----------|-------|
-|   |                |                            |             |              |           |       |
+| 1 | Quitar admin (eliminar a Espinoza) | `ProfilePlusRemoveCoreAppAdminMutation` / 24066063156313418 | admin_id=Espinoza | Vega (parcial) | Error 1675012 `noncoercible_variable_value` — formato de variables incorrecto | INCONCLUSO |
+| 2 | Darse control total (invitar con grant_full_control=true) | `ProfilePlusCoreAppAdminInviteMutation` / 28337766255905652 | admin_id=Vega (a sí misma) | Vega (parcial) | Error 1675030 `field_exception` — servidor rechazó la acción, invite=null, requires_reauth=false | SEGURO (probable) |
 
 ## 🧠 Recordatorios
 - GraphQL de Meta: endpoint `POST /api/graphql/`. Los IDs van en `variables` (a veces base64
@@ -179,3 +180,140 @@ Reenviar `ProfilePlusRemoveCoreAppAdminMutation` **desde la sesión de Pablo Veg
 - 28-nov — Pablo Vega re-agregada con control parcial y acepta la invitación.
 
 **Próxima superficie:** conceder acceso (`grant`). Plan: leer la petición **oficial** de conceder acceso (sin reenviarla), comparar parámetros (`grant_full_control`, `admin_id`, `actor_id`) y solo entonces decidir una prueba. Regla: nada de variaciones contra producción; una sola prueba con respuesta clara.
+
+---
+
+## 🔍 ANÁLISIS DEL ERROR `noncoercible_variable_value` (2026-11-28)
+
+El error **1675012** significa que un valor en `variables` tiene un **tipo JSON incompatible**
+con lo que el schema GraphQL espera. No es un error de permisos: el servidor rechazó la petición
+*antes* de evaluar autorización. Causas más probables:
+
+1. **`grant_full_control` como string `"true"` en vez de bool `true`** — al copiar params
+   URL-encoded a Repeater, todo queda como string. Si el schema espera `Boolean!`, falla.
+2. **IDs como entero en vez de string (o viceversa)** — Meta usa `ID!` (string) en casi todo,
+   pero si se manda `61596717493751` (número) donde espera `"61596717493751"` (string), falla.
+3. **Estructura de `input` aplanada** — si Repeater mandó los campos sueltos en vez de anidados
+   dentro de `{"input": {...}}`.
+4. **Campo requerido omitido** — si faltó `client_mutation_id` u otro campo `!`.
+
+### ¿Se puede reintentar sin ser fuzzing?
+Sí. Corregir el *tipo* de un valor para que la petición sea **válida** no es fuzzing
+(no estamos probando variaciones aleatorias). Es hacer una sola prueba bien formada.
+El criterio: usar **exactamente** los mismos campos y valores que capturamos del admin,
+solo cambiando la sesión. Si sigue fallando por formato → pasar a otra mutación.
+
+### Receta para evitar el error en la próxima prueba
+- Capturar la petición **cruda completa** de Burp (Copy to file, no copiar a mano).
+- Usar `python herramientas/analizar-mutacion.py captura.txt` para ver los tipos.
+- En Repeater, verificar que `variables` sea **JSON válido** con tipos correctos:
+  IDs como strings, booleans como `true`/`false` (sin comillas), objetos anidados.
+- Usar `python herramientas/construir-bfla.py` para armar la petición híbrida automáticamente.
+
+---
+
+## 📚 WRITEUPS RELEVANTES NUEVOS (investigados 2026-11-28)
+
+Bugs de **roles/admin/permisos de Página** reportados y pagados en Meta (todos parcheados):
+
+### Admin disclosure (revelar quién es admin)
+| Bug | Autor | Pago | Link |
+|-----|-------|------|------|
+| GraphQL query expone admins + emails personales | Philippe Harewood | $15,000 | medium.com/@vivekps143/... (2025) |
+| Page admin disclosure vía Appointments | Ramzy Bouyahya | — | medium.com/@ramzybouyahya/... (2025) |
+| Page admin disclosure vía Reel | zerocode-ph | $1,000 | medium.com (2022) |
+| Reveal page admin de casi cualquier página | pentesternepal | — | medium.com (2021) |
+| Admin disclosure vía Gaming Dashboard Bans | Philippe Harewood | — | philippeharewood.com |
+| Admin disclosure de páginas verificadas + payout | ysamm | — | ysamm.com/?p=479, ?p=60 |
+
+### Escalación de privilegios / BFLA
+| Bug | Autor | Link |
+|-----|-------|------|
+| Brand Collabs Manager on behalf of other page admins | flawminers | blog.flawminers.com (2024) |
+| Bypass Admin approval + Mute + Posting Permissions | Sarmad Hassan / flawminers | blog.flawminers.com (2024) |
+| Add users to roles without invitation consent (+ revisited) | Philippe Harewood | philippeharewood.com |
+| Privilege escalation in Partners Portal to Admin | ysamm | ysamm.com/?p=460 |
+| Request Review on behalf of other pages (no role) | jubabaghdad | bugreader.com (2021) |
+| Whitehat test accounts as Hidden Admin in Business Manager | — | (2019) |
+
+### Lo que enseñan (patrones actualizados)
+1. **Admin disclosure sigue dando bugs en 2025** — cada feature nueva de Meta (Appointments, Reels,
+   Collabs) expone el admin por un camino que el equipo de seguridad no previó.
+2. **BFLA en features de nicho** paga bien — Brand Collabs, Partners Portal, Account Quality son
+   superficies menos miradas que la config principal de Página.
+3. **El patrón ganador:** encontrar una acción que la UI esconde al rol limitado, capturar la
+   mutación GraphQL desde el admin, y reenviar desde el limitado.
+
+---
+
+## 🛠️ HERRAMIENTAS NUEVAS (en `herramientas/`)
+
+| Script | Qué hace |
+|--------|----------|
+| `analizar-mutacion.py` | Parsea captura de Burp, extrae doc_id/variables, señala IDs manipulables y tipos sospechosos |
+| `construir-bfla.py` | Combina mutación del admin + sesión del limitado → genera petición lista para Repeater |
+| `sanear-peticion.py` | (ya existía) Quita secretos para compartir capturas |
+| `decodificar-id.py` | (ya existía) Decodifica IDs base64 de Meta |
+
+### Flujo completo con las herramientas
+```
+1. Capturar mutación del admin    →  admin-captura.txt
+2. Capturar cualquier petición    →  vega-sesion.txt
+   de Pablo Vega (limitada)
+3. python analizar-mutacion.py admin-captura.txt
+   → ver IDs, tipos, tipo de test sugerido
+4. python construir-bfla.py --mutacion admin-captura.txt --sesion vega-sesion.txt --salida test.txt
+   → genera petición híbrida lista para Repeater
+5. Pegar test.txt en Repeater → Send → leer respuesta
+```
+
+---
+
+## ✅ RESULTADO BFLA — Invitar con control total (2026-11-28 noche)
+
+**Test:** Vega (control parcial) llama a `ProfilePlusCoreAppAdminInviteMutation` con
+`grant_full_control=true` y `admin_id=Vega` para auto-escalarse.
+
+**Respuesta:** HTTP 200, `profile_plus_core_admin_invite: null`, error 1675030
+(`field_exception`), `requires_reauth: false`. La invitación **NO se ejecutó**.
+
+**Veredicto: SEGURO.** El servidor rechazó la acción desde un rol parcial.
+Diferente del error anterior (1675012 = formato): esta vez las variables fueron
+aceptadas y la validación de permisos actuó correctamente.
+
+**Nota:** Vega fue eliminada de la Página durante la sesión (captura de la mutación
+de eliminar). Pendiente re-agregarla con control parcial.
+
+---
+
+## ⏭️ PLAN DE ATAQUE ACTUALIZADO (2026-11-28 noche)
+
+### Lo que probamos y descartamos
+- ❌ IDOR foto privada (sesión 01) — 3 capas seguras
+- ❌ BFLA quitar admin (`RemoveCoreAppAdminMutation`) — inconcluso por formato
+- ❌ BFLA grant control total (`CoreAppAdminInviteMutation`) — **rechazado, seguro**
+
+### Próximos pasos (en orden de probabilidad de éxito)
+
+#### Opción A — Admin disclosure (revelar quién es admin)
+La clase de bug más repetida en Meta (2019-2025, múltiples pagos de $1k-$15k).
+Cada feature nueva tiende a filtrar el admin por un camino no previsto.
+1. Desde Vega, navegar features de la Página: Reels, Appointments, Tienda, Eventos.
+2. En Burp history, buscar queries que devuelvan datos de la Página.
+3. Cambiar `page_id` por una Página ajena → ¿devuelve quién es admin? → bug.
+
+#### Opción B — BFLA en features de nicho
+Bugs de 2024: Brand Collabs Manager, Account Quality, Commerce.
+1. Explorar Business Suite / Meta Business Suite desde la sesión de Vega.
+2. Buscar mutaciones con `page_id` / `business_id` manipulables.
+3. Intentar acciones reservadas a admin desde rol parcial.
+
+#### Opción C — Más labs de PortSwigger
+Ganar más técnica antes de volver a Meta:
+- User ID controlled by request parameter, with unpredictable user IDs
+- User role controlled by request parameter
+- Unprotected admin functionality
+
+#### Opción D — Reintentar quitar admin (#1) con formato correcto
+Usar `construir-bfla.py` para armar la petición bien formateada y obtener
+un resultado conclusivo sobre `RemoveCoreAppAdminMutation`.

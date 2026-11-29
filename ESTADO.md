@@ -3,7 +3,7 @@
 > Bitácora pública de mi camino aprendiendo **bug bounty web**, enfocado en el
 > programa oficial **Meta Bug Bounty** (bugbounty.meta.com). Todo el trabajo es
 > **legal, manual y entre cuentas propias**, dentro de las reglas del programa.
-> Última actualización: 2026-11-27.
+> Última actualización: 2026-11-29.
 
 ## 🎯 Objetivo
 Aprender a encontrar y reportar vulnerabilidades web reales, de forma **legal y autorizada**,
@@ -63,7 +63,43 @@ Redactar reporte claro (impacto, pasos de reproducción, PoC).
 - [x] Burp Suite instalado y aprendido (intercept, modify, Repeater)
 - [x] **Primer test de IDOR real en Meta** (entre cuentas propias) — investigación completa
 - [ ] Más labs de Access Control (unpredictable IDs, roles, admin)
-- [~] **Nueva superficie: roles de Páginas** — SESIÓN 02 EN CURSO. Montaje hecho (Página "PruebaSeguridadpe", Pablo Vega con control parcial). Toca capturar la mutación de "cambiar acceso" y probar el takeover. **Ver `SESION-02.md` → "PUNTO DE GUARDADO".**
+- [x] **Superficie: roles de Páginas — CERRADA, sin bug** (SESIÓN 02-03, 2026-11-28). 6 tests, todos seguros:
+  1. BFLA grant control total → rechazado (error 1675030)
+  2. BFLA quitar admin → error de formato (1675012), no concluyente
+  3. Admin disclosure (profile_owner en página ajena) → no filtra persona
+  4. IDOR Insights (analytics de otra Página) → estructura sí, datos bloqueados (TofuErrorQueryResult)
+  5. IDOR AdminPermissions (__user swap) → 302 forced_account_switch
+  6. IDOR Admin History (pageID swap) → admin list vacía, protegido
+- [x] **Superficie: Meta AI (meta.ai) — CERRADA, sin bug** (SESIÓN 03, 2026-11-29). 4 tests IDOR, todos seguros:
+  1. Leer conversación ajena (conversationId swap) → `null`
+  2. Leer imagen/media ajena (mediaId swap) → `null`
+  3. Escribir modo conversación ajena (updateConversationMode) → GqlError (el "éxito" previo fue no-op)
+  4. Fetch conversación por id → Session expired + `null`
+- [x] **5 REPORTES ENVIADOS — Unsafe Deserialization en código abierto** (2026-11-29):
+  1. `#122335804958194103` — facebookresearch/audiocraft (torch.load sin weights_only, HuggingFace Hub supply chain)
+  2. (pendiente ID) — facebookresearch/segment-anything (torch.load sin weights_only, ~47K stars)
+  3. (pendiente ID) — facebookresearch/dinov2 (protección inconsistente: URL sí, local no)
+  4. (pendiente ID) — facebookresearch/tribev2 (yaml.UnsafeLoader + HuggingFace Hub supply chain, torch.load fijado pero YAML no)
+  5. (pendiente ID) — meta-llama/llama + llama3 (torch.load sin weights_only en Llama.build(), ~65K stars, PyTorch sin fijar)
+  - Clases: CWE-502 (pickle vía torch.load) y CWE-502 (YAML vía UnsafeLoader)
+  - Referencia: ZDI-26-907/908 (Detectron2) CVSS 7.8
+  - Estado: Nuevos — esperando revisión de Meta
+  - Límite semanal: 0 restantes, se reinicia la próxima semana
+  - **Listos para enviar cuando se reinicie el límite:**
+    - AudioDec (yaml.Loader) — reporte-5-audiodec.md ✅
+    - fairseq (torch.load weights_only=False explícito, 32K stars, archived) — reporte-7-fairseq.md ✅
+    - **NUEVA CLASE → CWE-22 Path Traversal (tarfile.extractall sin filter='data'):**
+    - fairseq2 (URL caller-supplied, pipeline de descarga de modelos, 1.1K stars) — reporte-8-fairseq2-tarslip.md ✅
+    - sam3/Segment Anything 3 (--archive-url controlable, 12.4K stars) — reporte-9-sam3-tarslip.md ✅
+    - **HALLAZGO ÚNICO → Triple Deserialization en mmf (5.6K stars):**
+    - mmf: numpy.load(allow_pickle=True) + torch.load(sin weights_only) + pickle.loads directo desde LMDB — reporte-10-mmf-triple-deser.md ✅
+  - **Nota:** fairchem y boxer usan `filter="data"` (bien) → inconsistencia en la remediación de Meta
+  - **Búsquedas agotadas sin hallazgo:** GitHub Actions injection (pull_request_target en React — bien protegido), SSTI/Jinja2, secrets hardcodeados (AKIA/sk-), Gradio SSRF, verify=False, XML/XXE
+  - **Análisis client-side JS** (Facebook/Instagram/Meta AI) — CERRADO sin hallazgos
+- [x] **Configuración de investigador actualizada** (2026-11-29):
+  - Bug Bounty settings para Test accounts: ON
+  - Console request logging en m.facebook.com: ON
+  - Invitaciones privadas: 10 máx, todos los tipos y productos marcados
 
 ### Nota sobre cuentas de prueba en Meta
 - La herramienta vieja (facebook.com/whitehat/accounts) está **deprecada**.
@@ -104,11 +140,20 @@ Montadas 2 cuentas propias (A = atacante, B = víctima). B publicó una foto "So
 - "Bloqueado en la UI ≠ seguro": hay que verificar también la capa API/GraphQL.
 - Saber **cuándo un camino está agotado** y pasar a otra superficie.
 
-## ⏭️ PRÓXIMO PASO
-Abrir una **superficie nueva** menos mirada y mapear sus peticiones en Burp buscando IDs
-manipulables entre las 2 cuentas propias:
-- Business Suite / Ads Manager (permisos de activos de negocio).
-- Roles/permisos de Páginas (categoría "page admin disclosure", $5k).
-- Privacidad entre funciones (etiquetado, álbumes, historias, versión móvil).
-- Meta AI (meta.ai).
-Alternativa de práctica: más labs de PortSwigger + Repeater.
+## 📦 COLA DE REPORTES PENDIENTES (enviar cuando se reinicie el límite semanal)
+
+**NO enviar fairseq (archived → rechazo seguro). Enviar en este orden:**
+
+| Prioridad | Archivo | Repo | Clase | ¿Por qué en este orden? |
+|-----------|---------|------|-------|------------------------|
+| 1 | reporte-10-mmf-triple-deser.md | mmf (5.6K stars) | numpy+LMDB+torch (CWE-502) | Vectores únicos que nadie busca |
+| 2 | reporte-9-sam3-tarslip.md | sam3 (12K stars) | tarfile CWE-22 | Clase nueva + repo grande |
+| 3 | reporte-8-fairseq2-tarslip.md | fairseq2 (1.1K stars) | tarfile CWE-22 | Refuerza argumento CWE-22 |
+| 4 | reporte-5-audiodec.md | AudioDec | yaml.Loader (CWE-502) | Vector YAML menos competido |
+| ~~5~~ | ~~reporte-7-fairseq.md~~ | ~~fairseq (archived)~~ | ~~torch.load~~ | ~~NO ENVIAR — repo archived~~ |
+
+## ⏭️ PRÓXIMO PASO — TESTING DE PRODUCCIÓN
+
+El dinero real está en bugs de producción ($500–$130K).
+Superficie elegida: **Threads (threads.net)** — producto más nuevo de Meta, menos saturado.
+Requiere: Burp Suite + 2 cuentas propias logueadas.
